@@ -3,12 +3,21 @@
 
 import FreeCAD
 
+def createNewObjectForOwner(owner: object, objTypeId: str, objLabel: str) -> object:
+    match owner.TypeId:
+        case 'App::Document':
+            return owner.addObject(objTypeId, objLabel)
+        case 'Part::BodyBase' | 'PartDesign::Body':
+            return owner.newObject(objTypeId, objLabel)
+        case _:
+            raise ValueError("Not able to create object for " + owner.TypeId)
 
-def createSubShapeBinderForObject(body: Part.BodyBase, obj: object) -> None:
+
+def createSubShapeBinderForObject(owner: object, obj: object) -> None:
     label: str = obj.Label
 
     try:
-        binder = body.newObject('PartDesign::SubShapeBinder','Binder' + label)
+        binder = createNewObjectForOwner(owner, 'PartDesign::SubShapeBinder', 'Binder' + label)
         binder.Label2 = obj.Label2
         binder.Support = [(obj)]
     except ValueError as e:
@@ -28,14 +37,14 @@ def copyViewObjectAttributes(src: Gui.ViewProviderDocumentObject, dest: Gui.View
         setattr(dest, attributeName, getattr(src, attributeName))
 
 
-def importDatumPlaneIntoBody(body: Part.BodyBase, datumPlane: Part.Feature) -> None:
+def importDatumPlaneIntoOwner(owner: object, datumPlane: Part.Feature, planeTypeId: str) -> None:
     label: str = datumPlane.Label
 
-    binder = body.newObject('PartDesign::SubShapeBinder','Binder' + label)
+    binder = createNewObjectForOwner(owner, 'PartDesign::SubShapeBinder', 'Binder' + label)
     binder.Support = [(datumPlane)]
     binder.Visibility = False
 
-    bindedDatumPlane = body.newObject('PartDesign::Plane', label)
+    bindedDatumPlane = createNewObjectForOwner(owner, planeTypeId, label)
     bindedDatumPlane.Label2 = datumPlane.Label2
     bindedDatumPlane.AttachmentSupport = [(binder), "Face1"]
     bindedDatumPlane.MapMode = "FlatFace"
@@ -45,12 +54,24 @@ def importDatumPlaneIntoBody(body: Part.BodyBase, datumPlane: Part.Feature) -> N
     copyViewObjectAttributes(datumPlane.ViewObject, bindedDatumPlane.ViewObject)
 
 
-def importObjectIntoBody(body: Part.BodyBase, obj: object) -> None:
+def importObjectIntoOwner(owner: object, obj: object) -> None:
     match obj.TypeId:
         case 'PartDesign::Plane':
-            importDatumPlaneIntoBody(body, obj)
+            importDatumPlaneIntoOwner(owner, obj, 'PartDesign::Plane')
+        # new in FC 1.1
+        case 'Part::DatumPlane':
+            importDatumPlaneIntoOwner(owner, obj, 'Part::DatumPlane')
         case _:
-            createSubShapeBinderForObject(body, obj)
+            createSubShapeBinderForObject(owner, obj)
+
+
+def getActiveDocument() -> App.Document:
+    activeDocument: App.Document = App.ActiveDocument
+
+    if not activeDocument:
+        raise ValueError("Not able to get the active document.")
+
+    return activeDocument
 
 
 def getActiveBody() -> Part.BodyBase:
@@ -66,12 +87,22 @@ def getSelectedObjects() -> list:
     return Gui.Selection.getSelection()
 
 
-def importSelectedObjectsIntoActiveBody() -> None:
-    activeBody: Part.BodyBase = None
+def importSelectedObjects() -> None:
+    owner: object = None
+    error: ValueError = None
 
     try:
-        activeBody = getActiveBody()
+        owner = getActiveBody()
     except ValueError as e:
+        error = e
+
+    if (owner is None):
+        try:
+            owner = getActiveDocument()
+        except ValueError as e:
+            error = e
+
+    if (error is not None and owner is None):
         FreeCAD.Console.PrintError(e)
         return
 
@@ -82,13 +113,13 @@ def importSelectedObjectsIntoActiveBody() -> None:
         return
 
     for selectedObject in selectedObjects:
-        importObjectIntoBody(activeBody, selectedObject)
+        importObjectIntoOwner(owner, selectedObject)
 
     FreeCAD.ActiveDocument.recompute()
 
 
 def main():
-    importSelectedObjectsIntoActiveBody()
+    importSelectedObjects()
 
 
 main()

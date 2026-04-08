@@ -1,21 +1,21 @@
-# FreeCAD Macro Import selected objects into active body
+# FreeCAD Macro Import selected objects into active body or document
 
 A FreeCAD macro to speed up the process of importing (bind) selected objects
-into the active body of the current document.
+into the active body of the current document, or into the current document
+directly if no body is active.
 The selected objects can come from linked documents.
 
 **What it does :**
 
 It creates one SubShapeBinder per selected object and adds it to the active body
-body of the Document. The created binders are named along the original selected
-objects names.
+of the Document (or the document itself of no body is active).
+The created binders are named along the original selected objects names.
 
 If a DatumPlane is selected, the macro also creates a new DatumPlane mapped on
 the SubShapeBinder, so plane features can still be used on the imported item.
 
 **How to use :**
 
-- Activate a Body into the current document.
 - Select some objects from the tree.
 - Invoke the macro.
 
